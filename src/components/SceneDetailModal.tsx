@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SceneItem } from './SceneGallery';
 import { findCloseUpRender, findWoodRender } from '../assets/images';
 import { useModalBehavior } from '../hooks/useModalBehavior';
@@ -19,31 +19,58 @@ export const SceneDetailModal: React.FC<SceneDetailModalProps> = ({
   onRequestSample,
   onNavigateHome,
 }) => {
-  const [lightingMode, setLightingMode] = useState<'day' | 'evening'>('day');
   const [activeMaterialScene, setActiveMaterialScene] = useState(0);
+  const [hasLoadedFirstImage, setHasLoadedFirstImage] = useState(false);
+
+  const sceneImages = useMemo(() => {
+    if (!scene) return [];
+    return [
+      scene.imageUrl,
+      findCloseUpRender(scene.num),
+      ...([1, 2, 3]
+        .map((number) =>
+          findWoodRender(
+            currentColorName,
+            scene.category,
+            `SCENE${number}`,
+          )?.src,
+        )
+        .filter((imageUrl): imageUrl is string => Boolean(imageUrl))
+        .filter((imageUrl) => imageUrl !== scene.imageUrl)),
+    ].filter((imageUrl): imageUrl is string => Boolean(imageUrl));
+  }, [
+    currentColorName,
+    scene?.category,
+    scene?.id,
+    scene?.imageUrl,
+    scene?.num,
+  ]);
 
   useEffect(() => {
     setActiveMaterialScene(0);
+    setHasLoadedFirstImage(false);
   }, [scene?.id, scene?.imageUrl]);
+
+  useEffect(() => {
+    if (!hasLoadedFirstImage) return;
+    const remainingImages = [...new Set(sceneImages.slice(1))];
+
+    void Promise.all(remainingImages.map(async (src) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = src;
+      try {
+        await image.decode();
+      } catch {
+        // A failed preview should not prevent the remaining slideshow images from loading.
+      }
+    }));
+  }, [hasLoadedFirstImage, sceneImages]);
 
   useModalBehavior(Boolean(scene), onClose);
 
   if (!scene) return null;
 
-  const sceneImages = [
-    scene.imageUrl,
-    findCloseUpRender(scene.num),
-    ...([1, 2, 3]
-      .map((number) =>
-        findWoodRender(
-          currentColorName,
-          scene.category,
-          `SCENE${number}`,
-        )?.src,
-      )
-      .filter((imageUrl): imageUrl is string => Boolean(imageUrl))
-      .filter((imageUrl) => imageUrl !== scene.imageUrl)),
-  ];
   const changeMaterialScene = (direction: -1 | 1) => {
     setActiveMaterialScene((current) =>
       (current + direction + sceneImages.length) % sceneImages.length,
@@ -62,7 +89,7 @@ export const SceneDetailModal: React.FC<SceneDetailModalProps> = ({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 z-10 text-white/80 hover:text-white p-2 rounded-full bg-black/60 backdrop-blur-sm hover:bg-black/80 transition-colors cursor-pointer"
+          className="absolute top-4 right-4 z-10 text-white/80 hover:text-white p-3 rounded-full bg-black/60 backdrop-blur-sm hover:bg-black/80 transition-colors cursor-pointer"
         >
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -76,11 +103,10 @@ export const SceneDetailModal: React.FC<SceneDetailModalProps> = ({
               key={materialScene}
               src={materialScene}
               alt={`${currentColorName} ${scene.title}`}
-              className={`product-image-fade h-full w-full object-cover transition-all duration-700 ease-out ${
-                lightingMode === 'evening'
-                  ? 'brightness-90 contrast-105 hue-rotate-[-10deg] saturate-125'
-                  : 'brightness-100'
-              }`}
+              onLoad={() => {
+                if (activeMaterialScene === 0) setHasLoadedFirstImage(true);
+              }}
+              className="product-image-fade h-full w-full object-cover"
             />
           ) : (
             <div
@@ -111,30 +137,6 @@ export const SceneDetailModal: React.FC<SceneDetailModalProps> = ({
               <path d="m9 18 6-6-6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          {/* Lighting Mode Toggle Bar */}
-          <div className="absolute left-3 top-3 flex items-center gap-1 rounded-lg border border-white/10 bg-black/70 p-1 text-[0.6875rem] backdrop-blur-md sm:left-4 sm:top-4 sm:gap-1.5 sm:text-xs">
-            <button
-              onClick={() => setLightingMode('day')}
-              className={`rounded px-2 py-1 font-medium transition-colors cursor-pointer sm:px-3 ${
-                lightingMode === 'day'
-                  ? 'bg-white text-black font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Daylight 5000K
-            </button>
-            <button
-              onClick={() => setLightingMode('evening')}
-              className={`rounded px-2 py-1 font-medium transition-colors cursor-pointer sm:px-3 ${
-                lightingMode === 'evening'
-                  ? 'bg-[#E4D5BE] text-black font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Warm 2700K
-            </button>
-          </div>
-
           <div className="absolute bottom-5 left-5 right-5 z-10 sm:bottom-7 sm:left-7">
             <h3 className="text-xl font-serif-luxury font-light uppercase tracking-wider text-white drop-shadow-md sm:text-2xl">
               {scene.title}
@@ -149,7 +151,7 @@ export const SceneDetailModal: React.FC<SceneDetailModalProps> = ({
                 {scene.subtitle}
               </h4>
               {scene.kind === 'interior' && (
-                <p className="text-[0.6875rem] text-[#D8BD8F] uppercase tracking-wider">
+                <p className="text-[0.6875rem] font-semibold text-[#ba8c62] uppercase tracking-wider">
                   {scene.details.microScript.replace(/[\uFFFD?]/g, '-')}
                 </p>
               )}
@@ -214,13 +216,14 @@ export const SceneDetailModal: React.FC<SceneDetailModalProps> = ({
                 >
                   REQUEST A QUOTE
                 </button>
-                <div className="flex flex-col items-center">
+              </div>
+              <div className="mt-4 flex flex-col items-center">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="py-2 text-xs uppercase tracking-wider text-[#6b7280] transition-colors hover:text-[#171717] cursor-pointer"
+                    className="max-w-full min-h-11 whitespace-normal px-2 py-2 text-center text-[clamp(16px,4vw,1.3rem)] uppercase tracking-[0.12em] text-[#8b7252] transition-colors hover:text-[#171717] cursor-pointer sm:tracking-[0.18em]"
                   >
-                    Back to Gallery
+                    ← Back to ENG WOOD FLOOR
                   </button>
                   <button
                     type="button"
@@ -229,11 +232,10 @@ export const SceneDetailModal: React.FC<SceneDetailModalProps> = ({
                       onClose();
                       onNavigateHome();
                     }}
-                    className="flex translate-y-5 items-center justify-center gap-2 transition-opacity hover:opacity-75"
+                    className="flex translate-y-5 items-center justify-center transition-opacity hover:opacity-75"
                   >
                     <img src={homeButtonImage} alt="" className="h-10 w-10 object-contain" />
                   </button>
-                </div>
               </div>
             </div>
           </div>

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { TechnicalInfoFooter } from './TechnicalInfoFooter';
 import { parquetryEntries } from '../data/parquetryContent';
 import { getSupabaseAssetEntries, getSupabaseAssetUrl } from '../assets/images';
+import { useAfterFirstPaint } from '../hooks/useAfterFirstPaint';
+import homeButtonImage from '../assets/Footer/Home button.png';
 import type { SitePage } from './Navbar';
 
 interface ParquetryPageProps {
@@ -42,6 +44,7 @@ export const ParquetryPage: React.FC<ParquetryPageProps> = ({
   onNavigate,
 }) => {
   const [selectedProduct, setSelectedProduct] = useState<string | null>(initialProductName);
+  const canLoadHeroImage = useAfterFirstPaint();
 
   const product = parquetryEntries.find((entry) => entry.name === selectedProduct);
   const classes = [...new Set(parquetryEntries.map((entry) => entry.classKey))].map((key) => ({
@@ -89,8 +92,11 @@ export const ParquetryPage: React.FC<ParquetryPageProps> = ({
         <>
           {images.k2 ? (
             <img
-              src={images.k2}
+              src={canLoadHeroImage ? images.k2 : undefined}
               alt={`${product.name} parquetry hero`}
+              loading="lazy"
+              fetchPriority="low"
+              decoding="async"
               className="h-[100svh] w-full object-cover"
             />
           ) : (
@@ -112,20 +118,13 @@ export const ParquetryPage: React.FC<ParquetryPageProps> = ({
             )}
 
             <section aria-labelledby="parquetry-product-title">
-              <button
-                type="button"
-                onClick={showCatalog}
-                className="mb-6 text-xs uppercase tracking-[0.18em] text-[#8b7252] hover:text-[#171717]"
-              >
-                ← Back to Parquetry
-              </button>
               <h1
                 id="parquetry-product-title"
                 className="mb-3 text-2xl font-semibold tracking-[0.12em] text-[#171717] sm:text-3xl"
               >
                 {product.name}
               </h1>
-              <div className="space-y-3 text-sm leading-relaxed text-[#171717] sm:text-base">
+              <div className="font-display-brand space-y-3 text-sm font-light leading-relaxed text-[#171717] sm:text-base">
                 {product.fields.map(({ label, value }) => (
                   <p key={label}>
                     {label}: {value}
@@ -142,10 +141,27 @@ export const ParquetryPage: React.FC<ParquetryPageProps> = ({
               <button
                 type="button"
                 onClick={onOpenSampleModal}
-                className="mt-3 w-full bg-[#ba8c62] px-6 py-3 text-[18px] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:py-4 sm:text-[20px]"
+                className="mt-3 w-full bg-[#ba8c62] px-6 py-3 text-[clamp(18px,0.9rem,1.8rem)] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:py-4 sm:text-[clamp(20px,1rem,2rem)]"
               >
                 Request a Quote
               </button>
+              <div className="mt-4 flex flex-col items-center">
+                <button
+                  type="button"
+                  onClick={showCatalog}
+                  className="max-w-full whitespace-normal px-3 py-2 text-center text-[clamp(16px,1.8vw,1.3rem)] uppercase tracking-[0.08em] text-[#8b7252] hover:text-[#171717] sm:tracking-[0.12em] md:tracking-[0.15em] lg:tracking-[0.18em]"
+                >
+                  ← Back to Parquetry
+                </button>
+                <button
+                  type="button"
+                  aria-label="Home"
+                  onClick={() => onNavigate('home')}
+                  className="flex translate-y-5 items-center justify-center transition-opacity hover:opacity-75"
+                >
+                  <img src={homeButtonImage} alt="" className="h-10 w-10 object-contain" />
+                </button>
+              </div>
             </section>
           </main>
           <section className="grid h-[100svh] grid-cols-1 grid-rows-2 md:grid-cols-2 md:grid-rows-1">
@@ -179,7 +195,14 @@ export const ParquetryPage: React.FC<ParquetryPageProps> = ({
         <>
           <section className="relative h-[100svh] w-full overflow-hidden">
             {parquetryHero ? (
-              <img src={parquetryHero} alt="Parquetry hero" className="h-full w-full object-cover" />
+              <img
+                src={canLoadHeroImage ? parquetryHero : undefined}
+                alt="Parquetry hero"
+                loading="lazy"
+                fetchPriority="low"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
             ) : (
               <ImagePlaceholder label="Hero image" className="h-full w-full border-x-0 border-t-0" />
             )}
@@ -201,7 +224,7 @@ export const ParquetryPage: React.FC<ParquetryPageProps> = ({
                 <div className="grid grid-cols-2 gap-x-6 gap-y-12 sm:grid-cols-3 lg:grid-cols-5">
                   {group.products.map(({ name, fields }, productIndex) => {
                     const motionIndex = groupIndex * group.products.length + productIndex;
-                    const duration = 5 + (motionIndex % 9) * 0.45;
+                    const duration = (5 + (motionIndex % 9) * 0.45) / 1.5;
                     const delay = -((motionIndex * 1.3) % duration);
 
                     return (
@@ -217,6 +240,7 @@ export const ParquetryPage: React.FC<ParquetryPageProps> = ({
                           src={imagesByName[name].threeD}
                           alt={`${name} parquetry`}
                           loading="lazy"
+                          fetchPriority="low"
                           className="board-float aspect-square w-full object-contain transition-opacity group-hover:opacity-80"
                           style={{
                             animationDuration: `${duration}s`,

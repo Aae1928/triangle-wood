@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { WoodColor, WOOD_COLORS, PATTERNS } from '../data/woodData';
 import { ColorSidebar } from './ColorSidebar';
 import { SceneGallery, SceneItem } from './SceneGallery';
 import { TechnicalInfoFooter } from './TechnicalInfoFooter';
 import { findWoodRender, type WoodImplementation } from '../assets/images';
+import { useAfterFirstPaint } from '../hooks/useAfterFirstPaint';
 import type { SitePage } from './Navbar';
 
 interface CollectionPageProps {
@@ -35,13 +36,38 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
   isHeroImageOnly,
   onHeroImageOnlyChange,
 }) => {
+  const canLoadHeroImage = useAfterFirstPaint();
   const activePatternId = selectedPatternId;
   const activeImplementation = (
     PATTERNS.find(({ id }) => id === activePatternId)?.name ?? 'WIDE PLANK'
   ) as WoodImplementation;
-  const heroRender =
-    findWoodRender(currentColor.name, activeImplementation, 'HEROO') ??
-    findWoodRender(currentColor.name, activeImplementation, null);
+  const heroSlides = PATTERNS.flatMap((pattern) => {
+    const render = findWoodRender(
+      currentColor.name,
+      pattern.name as WoodImplementation,
+      'HEROO',
+    );
+    return render ? [{ patternId: pattern.id, patternName: pattern.name, render }] : [];
+  });
+  const heroSlideSources = heroSlides.map(({ render }) => render.src).join('|');
+
+  useEffect(() => {
+    if (!canLoadHeroImage || heroSlides.length < 2) return;
+
+    const intervalId = window.setInterval(() => {
+      const currentIndex = heroSlides.findIndex(({ patternId }) => patternId === selectedPatternId);
+      const nextSlide = heroSlides[(currentIndex + 1) % heroSlides.length];
+      onSelectPattern(nextSlide.patternId);
+    }, 2000);
+
+    return () => window.clearInterval(intervalId);
+  }, [
+    canLoadHeroImage,
+    currentColor.name,
+    heroSlideSources,
+    onSelectPattern,
+    selectedPatternId,
+  ]);
 
   return (
     <div key={currentColor.id} className="page-ease-out w-full min-h-[100svh] bg-white text-[#171717]">
@@ -65,14 +91,24 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
         {/* Hero Section */}
         <section className="relative w-full h-[100svh] min-h-[100svh] overflow-hidden">
           <div className="absolute inset-0 z-0">
-            <img
-              key={heroRender?.src}
-              src={heroRender?.src}
-              alt={`${currentColor.name} ${activeImplementation} architectural render`}
-              fetchPriority="high"
-              decoding="async"
-              className="absolute inset-0 block h-full w-full object-cover object-center"
-            />
+            {heroSlides.map(({ patternId, patternName, render }) => {
+              const isActive = patternId === activePatternId;
+
+              return (
+                <img
+                  key={patternId}
+                  src={canLoadHeroImage ? render.src : undefined}
+                  alt={isActive ? `${currentColor.name} ${patternName} architectural render` : ''}
+                  aria-hidden={!isActive}
+                  loading="eager"
+                  fetchPriority={isActive ? 'high' : 'low'}
+                  decoding="async"
+                  className={`absolute inset-0 block h-full w-full object-cover object-center transition-opacity duration-700 ${
+                    isActive ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              );
+            })}
           </div>
 
           <div className="absolute bottom-6 right-6 z-20 flex items-center gap-3 sm:bottom-8 sm:right-8">
@@ -119,7 +155,7 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
 
         <div className="w-full bg-white pb-10 pt-6">
           <div className="w-full px-4 sm:px-6 lg:px-8 xl:pl-64">
-            <div className="grid items-end gap-6 md:grid-cols-[minmax(0,1.3fr)_minmax(220px,0.7fr)]">
+            <div className="grid items-end gap-6 md:grid-cols-[minmax(0,1.3fr)_minmax(max(220px,11rem),0.7fr)]">
               <div className="space-y-1 text-left">
                 <h2 className="text-left text-4xl font-light uppercase tracking-[0.14em] text-[#171717] sm:text-5xl">
                   {currentColor.name}
@@ -132,7 +168,7 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
               <button
                 type="button"
                 onClick={onOpenSampleModal}
-                className="mt-3 w-full bg-[#ba8c62] px-6 py-3 text-[18px] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:py-4 sm:text-[20px]"
+                className="mt-3 w-full max-w-2xl md:justify-self-end bg-[#ba8c62] px-6 py-3 text-[clamp(14px,1.2vw,1rem)] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:py-4"
               >
                 REQUEST A QUOTE
               </button>
@@ -141,27 +177,43 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
         </div>
 
         {/* Mobile / Tablet Horizontal 16 Colours Strip */}
-        <div className="xl:hidden w-full bg-white border-y border-[#e5e2dd] px-4 py-3 overflow-x-auto hide-scrollbar">
-          <div className="flex items-center gap-3 min-w-max">
-            <span className="text-[0.6875rem] font-mono uppercase tracking-widest text-[#D8BD8F] mr-2">
-              COLOURS:
-            </span>
-            {WOOD_COLORS.map((w) => (
-              <button
-                key={w.id}
-                onClick={() => onSelectColor(w)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono tracking-wider transition-colors cursor-pointer ${
-                  currentColor.id === w.id
-                      ? 'bg-[#f5f1ea] text-[#171717] ring-1 ring-[#D8BD8F]'
-                      : 'text-[#4b5563] hover:text-[#171717] bg-[#f7f6f3]'
+        <div className="xl:hidden h-[70px] w-full overflow-hidden border-y border-[#e5e2dd] bg-white px-4">
+          <div className="flex h-full w-max animate-[colour-ruler-right_60s_linear_infinite] items-center">
+            {[0, 1].map((setIndex) => (
+              <div
+                key={setIndex}
+                className={`flex min-w-max items-center gap-3 pr-3 ${
+                  setIndex === 1 ? 'pl-3' : ''
                 }`}
+                aria-hidden={setIndex === 1}
               >
-                <span
-                  className="w-3.5 h-3.5 rounded-sm"
-                  style={{ backgroundColor: w.hex }}
-                />
-                <span>{w.name}</span>
-              </button>
+                {WOOD_COLORS.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => onSelectColor(w)}
+                    tabIndex={setIndex === 0 ? 0 : -1}
+                    className={`flex min-h-12 items-center gap-3 rounded-lg px-3 py-1 text-sm transition-all ${
+                      setIndex === 0 ? 'cursor-pointer' : 'pointer-events-none'
+                    } ${
+                      currentColor.id === w.id
+                        ? 'border border-white/40 bg-white/10 font-semibold text-black'
+                        : 'text-black hover:bg-white/10 hover:text-black'
+                    }`}
+                  >
+                    <span
+                      className="h-8 w-8 shrink-0 rounded border border-black/20"
+                      style={{ backgroundColor: w.sampleHex }}
+                    />
+                    <span className="truncate text-sm uppercase tracking-wider">
+                      {w.name}
+                    </span>
+                    {currentColor.id === w.id && (
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D8BD8F]" />
+                    )}
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
         </div>
@@ -181,7 +233,7 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
             return (
               <div key={pattern.id} className="space-y-6">
                 <section id={boardSectionId} className="space-y-6 scroll-mt-28">
-                  <div className="flex flex-col gap-4 border-b border-[#e5e2dd] pb-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-4 border-b border-[#e5e2dd] px-4 pb-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
                     <div>
                       <h2 className="text-2xl md:text-3xl font-serif-luxury tracking-[0.2em] uppercase text-[#171717]">
                         THE BOARD — {pattern.name}
@@ -193,20 +245,25 @@ export const CollectionPage: React.FC<CollectionPageProps> = ({
                     <button
                       type="button"
                       onClick={onOpenSampleModal}
-                      className="w-full bg-[#ba8c62] px-6 py-3 text-[18px] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:mr-[30px] sm:w-auto sm:py-4 sm:text-[20px]"
+                      className="w-full bg-[#ba8c62] px-6 py-3 text-[clamp(14px,1.2vw,1rem)] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:w-auto sm:py-4"
                     >
                       REQUEST A QUOTE
                     </button>
                   </div>
                   <div className="rounded-2xl bg-white py-3">
                     {boardRender && (
-                      <img
-                        src={boardRender.src}
-                        alt={`${currentColor.name} ${implementation.toLowerCase()} flooring board`}
-                        loading="lazy"
-                        decoding="async"
-                        className="collection-board-float board-float block h-[70svh] max-h-[42rem] w-full object-contain"
-                      />
+                      <div className="flex h-[min(50svh,24rem)] w-full items-center justify-center overflow-hidden sm:h-[70svh] sm:max-h-[42rem]">
+                        <img
+                          src={boardRender.src}
+                          alt={`${currentColor.name} ${implementation.toLowerCase()} flooring board`}
+                          loading={implementation === 'CHEVRON' ? 'eager' : 'lazy'}
+                          fetchPriority={implementation === 'CHEVRON' ? 'high' : 'auto'}
+                          decoding={implementation === 'CHEVRON' ? 'sync' : 'async'}
+                          className={`collection-board-float board-float block h-[70%] max-h-[45svh] w-[70%] object-contain sm:h-full sm:max-h-[42rem] sm:w-full ${
+                            implementation === 'CHEVRON' ? 'chevron-board-enhanced' : ''
+                          }`}
+                        />
+                      </div>
                     )}
                   </div>
                 </section>

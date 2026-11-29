@@ -1,26 +1,78 @@
-import { useEffect, useState } from 'react';
-import { WOOD_COLORS, WoodColor } from './data/woodData';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { WOOD_COLORS, type WoodColor } from './data/woodData';
 import { Navbar, type SitePage } from './components/Navbar';
-import { CollectionPage } from './components/CollectionPage';
-import { ParquetryPage } from './components/ParquetryPage';
-import { HomePage } from './components/HomePage';
-import { InspirationPage } from './components/InspirationPage';
-import { RequestSampleModal } from './components/RequestSampleModal';
-import {
-  TechnicalSpecsModal,
-  SustainabilityModal,
-  ArchitectPortalModal,
-} from './components/TechnicalModals';
-import { SearchModal } from './components/SearchModal';
-import { SceneDetailModal } from './components/SceneDetailModal';
-import { SceneItem } from './components/SceneGallery';
-
-import { TimberSolutionsPage } from './components/TimberSolutionsPage';
+import type { SceneItem } from './components/SceneGallery';
 import { loadWebsiteData } from './data/supabaseWebsiteData';
 import { prefetchColorImages } from './assets/images';
+import { useResolutionScaledWheel } from './hooks/useResolutionScaledWheel';
+
+const CollectionPage = lazy(() =>
+  import('./components/CollectionPage').then(({ CollectionPage }) => ({
+    default: CollectionPage,
+  })),
+);
+const ParquetryPage = lazy(() =>
+  import('./components/ParquetryPage').then(({ ParquetryPage }) => ({
+    default: ParquetryPage,
+  })),
+);
+const HomePage = lazy(() =>
+  import('./components/HomePage').then(({ HomePage }) => ({ default: HomePage })),
+);
+const InspirationPage = lazy(() =>
+  import('./components/InspirationPage').then(({ InspirationPage }) => ({
+    default: InspirationPage,
+  })),
+);
+const TimberSolutionsPage = lazy(() =>
+  import('./components/TimberSolutionsPage').then(({ TimberSolutionsPage }) => ({
+    default: TimberSolutionsPage,
+  })),
+);
+const RequestSampleModal = lazy(() =>
+  import('./components/RequestSampleModal').then(({ RequestSampleModal }) => ({
+    default: RequestSampleModal,
+  })),
+);
+const TechnicalSpecsModal = lazy(() =>
+  import('./components/TechnicalModals').then(({ TechnicalSpecsModal }) => ({
+    default: TechnicalSpecsModal,
+  })),
+);
+const SustainabilityModal = lazy(() =>
+  import('./components/TechnicalModals').then(({ SustainabilityModal }) => ({
+    default: SustainabilityModal,
+  })),
+);
+const ArchitectPortalModal = lazy(() =>
+  import('./components/TechnicalModals').then(({ ArchitectPortalModal }) => ({
+    default: ArchitectPortalModal,
+  })),
+);
+const SearchModal = lazy(() =>
+  import('./components/SearchModal').then(({ SearchModal }) => ({
+    default: SearchModal,
+  })),
+);
+const SceneDetailModal = lazy(() =>
+  import('./components/SceneDetailModal').then(({ SceneDetailModal }) => ({
+    default: SceneDetailModal,
+  })),
+);
+
+type ModalName = 'sample' | 'specs' | 'sustainability' | 'architect' | 'search' | 'scene';
+
+const getPageFromLocation = (): SitePage => {
+  const page = window.location.pathname.split('/').filter(Boolean)[0];
+  return ['collection', 'parquetry', 'timber', 'inspiration'].includes(page ?? '')
+    ? (page as SitePage)
+    : 'home';
+};
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<SitePage>('home');
+  useResolutionScaledWheel();
+
+  const [currentPage, setCurrentPage] = useState<SitePage>(getPageFromLocation);
   const [currentColor, setCurrentColor] = useState<WoodColor>(WOOD_COLORS[0]); // TEFNUT
   const [selectedPatternId, setSelectedPatternId] = useState('wide-plank');
   const [searchParquetryProduct, setSearchParquetryProduct] = useState<string | null>(null);
@@ -36,9 +88,61 @@ export default function App() {
   const [isArchitectPortalOpen, setIsArchitectPortalOpen] = useState(false);
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [activeSceneModal, setActiveSceneModal] = useState<SceneItem | null>(null);
+  const [mountedModals, setMountedModals] = useState<Set<ModalName>>(() => new Set());
   const [isCatalogReady, setIsCatalogReady] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogLoadAttempt, setCatalogLoadAttempt] = useState(0);
+  const navbarVisibilityRef = useRef(false);
+  const setNavbarVisible = useCallback((visible: boolean) => {
+    if (navbarVisibilityRef.current === visible) return;
+    navbarVisibilityRef.current = visible;
+    setIsNavbarVisible(visible);
+  }, []);
+
+  const rememberModal = (modal: ModalName) => {
+    setMountedModals((current) => {
+      if (current.has(modal)) return current;
+      const next = new Set(current);
+      next.add(modal);
+      return next;
+    });
+  };
+
+  const openSampleModal = () => {
+    rememberModal('sample');
+    setIsSampleModalOpen(true);
+  };
+  const openSpecsModal = () => {
+    rememberModal('specs');
+    setIsSpecsModalOpen(true);
+  };
+  const openSustainabilityModal = () => {
+    rememberModal('sustainability');
+    setIsSustainabilityModalOpen(true);
+  };
+  const openArchitectPortal = () => {
+    rememberModal('architect');
+    setIsArchitectPortalOpen(true);
+  };
+  const openSearchModal = () => {
+    rememberModal('search');
+    setIsSearchModalOpen(true);
+  };
+  const openSceneModal = (scene: SceneItem) => {
+    rememberModal('scene');
+    setActiveSceneModal(scene);
+  };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setCurrentPage(getPageFromLocation());
+      setSearchParquetryProduct(null);
+      setSearchTimberProduct(null);
+      setNavNonce((nonce) => nonce + 1);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -80,28 +184,35 @@ export default function App() {
   }, [currentColor, currentPage, isCatalogReady, selectedPatternId]);
 
   useEffect(() => {
+    const hoverMediaQuery = window.matchMedia('(hover: none)');
+    let shouldKeepHeaderVisible =
+      window.innerWidth < 1280 || hoverMediaQuery.matches;
     const updateHeaderVisibility = (event: PointerEvent) => {
-      setIsNavbarVisible(
-        window.innerWidth < 1280 || event.clientY <= window.innerHeight * 0.2,
-      );
+      setNavbarVisible(shouldKeepHeaderVisible || event.clientY <= window.innerHeight * 0.2);
     };
     const updateHeaderForViewport = () => {
-      setIsNavbarVisible(window.innerWidth < 1280);
+      shouldKeepHeaderVisible =
+        window.innerWidth < 1280 || hoverMediaQuery.matches;
+      setNavbarVisible(shouldKeepHeaderVisible);
     };
 
     updateHeaderForViewport();
     window.addEventListener('pointermove', updateHeaderVisibility, { passive: true });
     window.addEventListener('pointerdown', updateHeaderVisibility, { passive: true });
     window.addEventListener('resize', updateHeaderForViewport);
+    hoverMediaQuery.addEventListener('change', updateHeaderForViewport);
     return () => {
       window.removeEventListener('pointermove', updateHeaderVisibility);
       window.removeEventListener('pointerdown', updateHeaderVisibility);
       window.removeEventListener('resize', updateHeaderForViewport);
+      hoverMediaQuery.removeEventListener('change', updateHeaderForViewport);
     };
-  }, []);
+  }, [setNavbarVisible]);
 
   // Scroll to top on page change
   const handleNavigate = (page: SitePage, sectionId?: string) => {
+    const pagePath = page === 'home' ? '/' : `/${page}`;
+    if (window.location.pathname !== pagePath) window.history.pushState({ page }, '', pagePath);
     setIsHeroImageOnly(false);
     if (page !== 'parquetry') setSearchParquetryProduct(null);
     if (page !== 'timber') setSearchTimberProduct(null);
@@ -123,7 +234,7 @@ export default function App() {
         aria-hidden={!isNavbarVisible}
         onMouseEnter={() => {
           setIsHeroImageOnly(false);
-          setIsNavbarVisible(true);
+          setNavbarVisible(true);
         }}
         className={`fixed inset-x-0 top-0 z-50 transition-transform duration-300 ease-out ${
           !isNavbarVisible
@@ -134,133 +245,150 @@ export default function App() {
         <Navbar
           currentPage={currentPage}
           onNavigate={handleNavigate}
-          onOpenSampleModal={() => setIsSampleModalOpen(true)}
-          onOpenSearchModal={() => setIsSearchModalOpen(true)}
+          onOpenSampleModal={openSampleModal}
+          onOpenSearchModal={openSearchModal}
         />
       </div>
 
-      {(!isCatalogReady || catalogError) && (
+      {catalogError && (
         <div
-          role={catalogError ? 'alert' : 'status'}
+          role="alert"
           className="fixed bottom-4 right-4 z-[70] flex max-w-sm items-center gap-3 rounded-lg border border-[#e5e2dd] bg-white/95 px-4 py-3 text-xs text-[#4b5563] shadow-lg"
         >
-          <span>
-            {catalogError
-              ? `Catalogue unavailable: ${catalogError}`
-              : 'Loading product catalogue…'}
-          </span>
-          {catalogError && (
-            <button
-              type="button"
-              onClick={() => setCatalogLoadAttempt((attempt) => attempt + 1)}
-              className="shrink-0 font-semibold uppercase tracking-wider text-[#8b7252] hover:text-[#171717]"
-            >
-              Retry
-            </button>
-          )}
+          <span>{`Catalogue unavailable: ${catalogError}`}</span>
+          <button
+            type="button"
+            onClick={() => setCatalogLoadAttempt((attempt) => attempt + 1)}
+            className="shrink-0 font-semibold uppercase tracking-wider text-[#8b7252] hover:text-[#171717]"
+          >
+            Retry
+          </button>
         </div>
       )}
 
       <div key={currentPage === 'parquetry' ? `parquetry-${navNonce}` : currentPage === 'timber' ? `timber-${navNonce}` : currentPage} className="page-ease-out">
-        {currentPage === 'home' ? (
-          <HomePage
-            onOpenSpecs={() => setIsSpecsModalOpen(true)}
-            onOpenSustainability={() => setIsSustainabilityModalOpen(true)}
-            onOpenSampleModal={() => setIsSampleModalOpen(true)}
-            onOpenArchitectPortal={() => setIsArchitectPortalOpen(true)}
-            onNavigate={handleNavigate}
-          />
-        ) : currentPage === 'parquetry' ? (
-          <ParquetryPage
-            initialProductName={searchParquetryProduct}
-            onOpenSpecs={() => setIsSpecsModalOpen(true)}
-            onOpenSustainability={() => setIsSustainabilityModalOpen(true)}
-            onOpenSampleModal={() => setIsSampleModalOpen(true)}
-            onOpenArchitectPortal={() => setIsArchitectPortalOpen(true)}
-            onNavigate={handleNavigate}
-          />
-        ) : currentPage === 'timber' ? (
-          <TimberSolutionsPage
-            initialProductName={searchTimberProduct}
-            onOpenSpecs={() => setIsSpecsModalOpen(true)}
-            onOpenSustainability={() => setIsSustainabilityModalOpen(true)}
-            onOpenSampleModal={() => setIsSampleModalOpen(true)}
-            onOpenArchitectPortal={() => setIsArchitectPortalOpen(true)}
-            onNavigate={handleNavigate}
-          />
-        ) : currentPage === 'inspiration' ? (
-          <InspirationPage
-            onOpenSpecs={() => setIsSpecsModalOpen(true)}
-            onOpenSustainability={() => setIsSustainabilityModalOpen(true)}
-            onOpenSampleModal={() => setIsSampleModalOpen(true)}
-            onOpenArchitectPortal={() => setIsArchitectPortalOpen(true)}
-            onNavigate={handleNavigate}
-          />
-        ) : (
-          <CollectionPage
-            currentColor={currentColor}
-            selectedPatternId={selectedPatternId}
-            onSelectPattern={setSelectedPatternId}
-            isHeroImageOnly={isHeroImageOnly}
-            onHeroImageOnlyChange={setIsHeroImageOnly}
-            onSelectColor={setCurrentColor}
-            onOpenSpecs={() => setIsSpecsModalOpen(true)}
-            onOpenSustainability={() => setIsSustainabilityModalOpen(true)}
-            onOpenSampleModal={() => setIsSampleModalOpen(true)}
-            onOpenArchitectPortal={() => setIsArchitectPortalOpen(true)}
-            onNavigate={handleNavigate}
-            onOpenSceneModal={setActiveSceneModal}
-          />
-        )}
+        <Suspense
+          fallback={
+            currentPage === 'timber' ? (
+              <div aria-hidden="true" className="min-h-screen w-full bg-[#f1f1ef]" />
+            ) : null
+          }
+        >
+          {currentPage === 'home' ? (
+            <HomePage
+              onOpenSpecs={openSpecsModal}
+              onOpenSustainability={openSustainabilityModal}
+              onOpenSampleModal={openSampleModal}
+              onOpenArchitectPortal={openArchitectPortal}
+              onNavigate={handleNavigate}
+            />
+          ) : currentPage === 'parquetry' ? (
+            <ParquetryPage
+              initialProductName={searchParquetryProduct}
+              onOpenSpecs={openSpecsModal}
+              onOpenSustainability={openSustainabilityModal}
+              onOpenSampleModal={openSampleModal}
+              onOpenArchitectPortal={openArchitectPortal}
+              onNavigate={handleNavigate}
+            />
+          ) : currentPage === 'timber' ? (
+            <TimberSolutionsPage
+              initialProductName={searchTimberProduct}
+              isCatalogReady={isCatalogReady}
+              onOpenSpecs={openSpecsModal}
+              onOpenSustainability={openSustainabilityModal}
+              onOpenSampleModal={openSampleModal}
+              onOpenArchitectPortal={openArchitectPortal}
+              onNavigate={handleNavigate}
+            />
+          ) : currentPage === 'inspiration' ? (
+            <InspirationPage
+              onOpenSpecs={openSpecsModal}
+              onOpenSustainability={openSustainabilityModal}
+              onOpenSampleModal={openSampleModal}
+              onOpenArchitectPortal={openArchitectPortal}
+              onNavigate={handleNavigate}
+            />
+          ) : (
+            <CollectionPage
+              currentColor={currentColor}
+              selectedPatternId={selectedPatternId}
+              onSelectPattern={setSelectedPatternId}
+              isHeroImageOnly={isHeroImageOnly}
+              onHeroImageOnlyChange={setIsHeroImageOnly}
+              onSelectColor={setCurrentColor}
+              onOpenSpecs={openSpecsModal}
+              onOpenSustainability={openSustainabilityModal}
+              onOpenSampleModal={openSampleModal}
+              onOpenArchitectPortal={openArchitectPortal}
+              onNavigate={handleNavigate}
+              onOpenSceneModal={openSceneModal}
+            />
+          )}
+        </Suspense>
       </div>
       {/* Modals & Interactive Overlays */}
-      <RequestSampleModal
-        isOpen={isSampleModalOpen}
-        onClose={() => setIsSampleModalOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {mountedModals.has('sample') && (
+          <RequestSampleModal
+            isOpen={isSampleModalOpen}
+            onClose={() => setIsSampleModalOpen(false)}
+          />
+        )}
 
-      <TechnicalSpecsModal
-        isOpen={isSpecsModalOpen}
-        onClose={() => setIsSpecsModalOpen(false)}
-        onOpenSample={() => setIsSampleModalOpen(true)}
-      />
+        {mountedModals.has('specs') && (
+          <TechnicalSpecsModal
+            isOpen={isSpecsModalOpen}
+            onClose={() => setIsSpecsModalOpen(false)}
+            onOpenSample={openSampleModal}
+          />
+        )}
 
-      <SustainabilityModal
-        isOpen={isSustainabilityModalOpen}
-        onClose={() => setIsSustainabilityModalOpen(false)}
-      />
+        {mountedModals.has('sustainability') && (
+          <SustainabilityModal
+            isOpen={isSustainabilityModalOpen}
+            onClose={() => setIsSustainabilityModalOpen(false)}
+          />
+        )}
 
-      <ArchitectPortalModal
-        isOpen={isArchitectPortalOpen}
-        onClose={() => setIsArchitectPortalOpen(false)}
-        onOpenSample={() => setIsSampleModalOpen(true)}
-      />
+        {mountedModals.has('architect') && (
+          <ArchitectPortalModal
+            isOpen={isArchitectPortalOpen}
+            onClose={() => setIsArchitectPortalOpen(false)}
+            onOpenSample={openSampleModal}
+          />
+        )}
 
-      <SearchModal
-        isOpen={isSearchModalOpen}
-        onClose={() => setIsSearchModalOpen(false)}
-        onSelectFlooringProduct={(color, patternId) => {
-          setCurrentColor(color);
-          setSelectedPatternId(patternId);
-          handleNavigate('collection');
-        }}
-        onSelectParquetry={(name) => {
-          handleNavigate('parquetry');
-          setSearchParquetryProduct(name);
-        }}
-        onSelectTimber={(name) => {
-          handleNavigate('timber');
-          setSearchTimberProduct(name);
-        }}
-      />
+        {mountedModals.has('search') && (
+          <SearchModal
+            isOpen={isSearchModalOpen}
+            onClose={() => setIsSearchModalOpen(false)}
+            onSelectFlooringProduct={(color, patternId) => {
+              setCurrentColor(color);
+              setSelectedPatternId(patternId);
+              handleNavigate('collection');
+            }}
+            onSelectParquetry={(name) => {
+              handleNavigate('parquetry');
+              setSearchParquetryProduct(name);
+            }}
+            onSelectTimber={(name) => {
+              handleNavigate('timber');
+              setSearchTimberProduct(name);
+            }}
+          />
+        )}
 
-      <SceneDetailModal
-        scene={activeSceneModal}
-        currentColorName={currentColor.name}
-        onClose={() => setActiveSceneModal(null)}
-        onRequestSample={() => setIsSampleModalOpen(true)}
-        onNavigateHome={() => handleNavigate('home')}
-      />
+        {mountedModals.has('scene') && (
+          <SceneDetailModal
+            scene={activeSceneModal}
+            currentColorName={currentColor.name}
+            onClose={() => setActiveSceneModal(null)}
+            onRequestSample={openSampleModal}
+            onNavigateHome={() => handleNavigate('home')}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

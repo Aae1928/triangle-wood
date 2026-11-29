@@ -1,7 +1,7 @@
 import React from 'react';
 import type { SitePage } from './Navbar';
+import { getRequiredSupabaseAssetUrl } from '../assets/images';
 import triangleWoodLogo from '../assets/Trianglwood3.png';
-import footerBackground from '../assets/Footer/Timber Crew in Motion.png';
 import productMarks from '../assets/Footer/13.webp';
 import linkedInIcon from '../assets/Footer/14.webp';
 import facebookIcon from '../assets/Footer/15.webp';
@@ -12,6 +12,10 @@ import tiktokIcon from '../assets/Footer/19.webp';
 import snapchatIcon from '../assets/Footer/20.webp';
 import xIcon from '../assets/Footer/21.webp';
 import telegramIcon from '../assets/Footer/22.webp';
+
+const connectedFooterBackground = getRequiredSupabaseAssetUrl(
+  'Site/Footer/Timber Crew in Motion.webp',
+);
 
 interface TechnicalInfoFooterProps {
   onOpenSpecs: () => void;
@@ -49,7 +53,7 @@ export const TechnicalInfoFooter: React.FC<TechnicalInfoFooterProps> = ({
 }) => (
   <footer className="relative isolate w-full overflow-hidden bg-[#fffaf4] text-[#3d332b]">
     <img
-      src={footerBackground}
+      src={connectedFooterBackground}
       alt=""
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover object-center opacity-[0.07]"
@@ -84,7 +88,7 @@ export const TechnicalInfoFooter: React.FC<TechnicalInfoFooterProps> = ({
         <button
           type="button"
           onClick={onOpenSampleModal}
-          className="w-full max-w-2xl bg-[#B8895D] px-6 py-3 text-[18px] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a57951] sm:py-4 sm:text-[20px]"
+          className="w-full max-w-2xl bg-[#B8895D] px-6 py-3 text-[clamp(18px,0.9rem,1.8rem)] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a57951] sm:py-4 sm:text-[clamp(20px,1rem,2rem)]"
         >
           TELL US WHAT YOU&apos;RE THINKING
         </button>
@@ -97,12 +101,12 @@ export const TechnicalInfoFooter: React.FC<TechnicalInfoFooterProps> = ({
             onClick={() => onNavigate('home')}
             className="text-left text-3xl font-light uppercase tracking-[-0.03em] text-[#B8895D] transition-colors hover:text-[#8b5e3c]"
           >
-            <img src={triangleWoodLogo} alt="Triangle Wood" className="h-[58px] w-auto object-contain sm:h-[74px]" />
+            <img src={triangleWoodLogo} alt="Triangle Wood" className="h-[clamp(58px,2.9rem,5.8rem)] w-auto object-contain sm:h-[clamp(74px,3.7rem,7.4rem)]" />
           </button>
           <p className="-mt-4 text-sm font-light italic sm:text-base lg:text-lg">
             Good spaces start with good conversations.
           </p>
-          <address className="mt-2 not-italic text-[10px] uppercase leading-[1.5] tracking-[0.1em] text-[#66574a] sm:text-[11px]">
+          <address className="mt-2 not-italic text-[clamp(10px,0.5rem,1rem)] uppercase leading-[1.5] tracking-[0.1em] text-[#66574a] sm:text-[clamp(11px,0.55rem,1.1rem)]">
             <span className="lg:whitespace-nowrap">
               HEAD OFFICE & SHOWROOM: 6 MOEZ ELDAWLA OFF MAKRAM EBEID | NASR CITY | CAIRO | EGYPT.
             </span>
@@ -120,7 +124,7 @@ export const TechnicalInfoFooter: React.FC<TechnicalInfoFooterProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="text-[19px] font-light normal-case tracking-[0.2em] hover:underline"
+              className="inline-flex min-h-11 items-center text-[clamp(19px,0.95rem,1.9rem)] font-light normal-case tracking-[0.2em] hover:underline"
             >
               trianglewood.eg
             </button>
@@ -134,7 +138,7 @@ export const TechnicalInfoFooter: React.FC<TechnicalInfoFooterProps> = ({
                 key={page}
                 type="button"
                 onClick={() => onNavigate(page)}
-                className="text-xs font-light uppercase tracking-[0.1em] text-[#3d332b] transition-colors hover:text-[#B8895D] sm:text-sm"
+                className="inline-flex min-h-11 items-center px-1 text-xs font-light uppercase tracking-[0.1em] text-[#3d332b] transition-colors hover:text-[#B8895D] sm:text-sm"
               >
                 {label}
               </button>

@@ -43,17 +43,17 @@ the number in each filename. It defaults to the close-up folder; pass a restored
 asset folder to upload a different part of the asset tree.
 
 Product specifications, interior scenes, parquetry catalogue descriptions,
-timber scene captions and product images load from Supabase. Sample requests are
+timber scene captions and product images load from Supabase. Quote requests are
 submitted through a restricted database function. Image files have been removed
 from `src/assets`; image URLs load from the public Supabase `Images` bucket.
 Content data is not bundled from the local text documents.
 
 Before running the site against Supabase, paste [`supabase/website-access.sql`](./supabase/website-access.sql)
 into the Supabase SQL Editor and run it. It grants public read access only to
-catalog tables, keeps request tables private, adds the sample-request fields
-needed by the quote form, exposes a validated submit function, and allows listing
+catalog tables, keeps request tables private, adds structured quote-form fields,
+exposes a validated `submit_quote_request` function, and allows listing
 close-up filenames from the `Images` bucket. Re-run the updated SQL after
 deploying quote-form changes so requests may contain any number of selected
 products, including Parquetry or Timber Solutions without a flooring selection.
-Selected product names and any project details are stored in the request
-message; the WhatsApp phone number is stored in the request phone field.
+Selected product names, project details, support preferences, and uploaded
+filenames are stored with each quote request; file contents are not uploaded.

@@ -2,11 +2,13 @@ import { useEffect } from 'react';
 
 export const useProximitySnap = () => {
   useEffect(() => {
+    const snapSettleDelay = 350;
     let scrollTimer: number | undefined;
     let snapFallbackTimer: number | undefined;
     let animationFrameId: number | undefined;
     let snapInProgress = false;
-    let skipNextSnap = false;
+    let lastScrollY = window.scrollY;
+    let scrollDirection: 'down' | 'up' | null = null;
 
     const finishSnap = () => {
       if (!snapInProgress) return;
@@ -16,63 +18,104 @@ export const useProximitySnap = () => {
       if (animationFrameId !== undefined) window.cancelAnimationFrame(animationFrameId);
     };
 
-    const cancelSnapForUserInput = () => {
+    const cancelSnapForUserInput = (event: Event) => {
+      if (event instanceof WheelEvent && event.deltaY !== 0) {
+        scrollDirection = event.deltaY > 0 ? 'down' : 'up';
+      }
       if (!snapInProgress) return;
       snapInProgress = false;
-      skipNextSnap = true;
       if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
       if (snapFallbackTimer !== undefined) window.clearTimeout(snapFallbackTimer);
       if (animationFrameId !== undefined) window.cancelAnimationFrame(animationFrameId);
     };
 
     const handleScroll = () => {
+      const currentY = window.scrollY;
+      if (currentY !== lastScrollY) {
+        scrollDirection = currentY > lastScrollY ? 'down' : 'up';
+        lastScrollY = currentY;
+      }
+
+      const footer = document.querySelector('footer');
+      const footerRect = footer?.getBoundingClientRect();
+      if (footerRect && footerRect.top < window.innerHeight && footerRect.bottom > 0) {
+        if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
+        scrollTimer = undefined;
+        finishSnap();
+        return;
+      }
+
       if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
       scrollTimer = window.setTimeout(() => {
         if (snapInProgress) {
           finishSnap();
           return;
         }
-        if (skipNextSnap) {
-          skipNextSnap = false;
-          return;
-        }
+
+        if (scrollDirection === null || window.innerHeight <= 0) return;
 
         const viewportHeight = window.innerHeight;
-        const footer = document.querySelector<HTMLElement>('footer');
-        const footerRect = footer?.getBoundingClientRect();
-        const footerVisibleHeight = footerRect
-          ? Math.max(0, Math.min(footerRect.bottom, viewportHeight) - Math.max(footerRect.top, 0))
-          : 0;
-        const footerVisibilityRatio = footerRect && footerRect.height > 0
-          ? footerVisibleHeight / footerRect.height
-          : 0;
-        const footerIsMostlyVisible = footerVisibilityRatio >= 0.3;
-        let closestSectionTop: number | null = null;
-        // Use the tighter 5% threshold only once at least 30% of the footer is visible.
-        let closestDistance = viewportHeight * (footerIsMostlyVisible ? 0.05 : 0.3);
+        const scrollY = window.scrollY;
+        let targetTop: number | null = null;
+        let fallbackTop: number | null = null;
 
         document.querySelectorAll<HTMLElement>('.proximity-snap-section').forEach((section) => {
-          const sectionTop = window.scrollY + section.getBoundingClientRect().top;
-          const distance = Math.abs(sectionTop - window.scrollY);
-          if (distance < closestDistance) {
-            closestDistance = distance;
-            closestSectionTop = sectionTop;
+          const rect = section.getBoundingClientRect();
+          if (rect.height <= 0) return;
+
+          const sectionTop = scrollY + rect.top;
+          const sectionBottom = sectionTop + rect.height;
+          const sectionTarget = scrollDirection === 'down' && rect.height > viewportHeight + 1
+            ? sectionBottom - viewportHeight
+            : sectionTop;
+          const isSectionAhead = scrollDirection === 'down'
+            ? sectionBottom > scrollY + viewportHeight + 1
+            : sectionTop < scrollY - 1;
+          if (!isSectionAhead) {
+            if (
+              fallbackTop === null ||
+              (scrollDirection === 'down' && sectionTarget > fallbackTop) ||
+              (scrollDirection === 'up' && sectionTarget < fallbackTop)
+            ) {
+              fallbackTop = sectionTarget;
+            }
+          }
+
+          if (isSectionAhead) {
+            if (
+              targetTop === null ||
+              (scrollDirection === 'down' && sectionTarget < targetTop) ||
+              (scrollDirection === 'up' && sectionTarget > targetTop)
+            ) {
+              targetTop = sectionTarget;
+            }
           }
         });
 
-        const targetTop = closestSectionTop;
-        if (targetTop === null || closestDistance < 2) return;
+        const snapTargetTop = targetTop ?? fallbackTop;
+        if (snapTargetTop === null || Math.abs(snapTargetTop - scrollY) < 2) return;
+        // Keep mid-section reading comfortable while making section-edge snapping stronger.
+        if (Math.abs(snapTargetTop - scrollY) > viewportHeight * 0.4) return;
 
         snapInProgress = true;
-        const startY = window.scrollY;
+        const startY = scrollY;
         const startTime = performance.now();
+        const snapDuration = Math.min(
+          650,
+          Math.max(220, (Math.abs(snapTargetTop - startY) / viewportHeight) * 520),
+        );
         const animateSnap = (now: number) => {
-          const progress = Math.min((now - startTime) / 1000, 1);
+          const progress = Math.min((now - startTime) / snapDuration, 1);
           const easedProgress =
             progress < 0.5
               ? 4 * progress * progress * progress
               : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-          window.scrollTo(0, startY + (targetTop - startY) * easedProgress);
+          window.scrollTo({
+            top: progress === 1
+              ? snapTargetTop
+              : startY + (snapTargetTop - startY) * easedProgress,
+            behavior: 'instant',
+          });
 
           if (progress < 1) {
             animationFrameId = window.requestAnimationFrame(animateSnap);
@@ -80,13 +123,13 @@ export const useProximitySnap = () => {
         };
 
         animationFrameId = window.requestAnimationFrame(animateSnap);
-        snapFallbackTimer = window.setTimeout(finishSnap, 1400);
-      }, 250);
+        snapFallbackTimer = window.setTimeout(finishSnap, snapDuration + 200);
+      }, snapSettleDelay);
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)) {
-        cancelSnapForUserInput();
+        cancelSnapForUserInput(event);
       }
     };
 

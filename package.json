@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit",
     "compress:images": "node scripts/compress-images.mjs",
     "upload:closeups": "node --env-file=.env.local scripts/upload-to-supabase.mjs",
+    "upload:used-assets": "node --env-file=.env.local scripts/upload-used-assets-to-supabase.mjs",
     "verify:scene-content": "node scripts/verify-scene-content.mjs"
   },
   "dependencies": {

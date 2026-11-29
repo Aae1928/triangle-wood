@@ -351,18 +351,29 @@ export const getSupabaseSelectionIds = (
   return { colourId, patternId };
 };
 
-export interface SampleRequestInput {
+export interface QuoteRequestInput {
   fullName: string;
   email: string;
   phone: string;
   company?: string;
+  profession: string;
+  preferredContact: string;
+  projectType: string;
+  projectTimeline: string;
+  area: string;
+  country: string;
   city: string;
-  moreDetails: string;
+  support: string[];
+  differentDeliveryAddress: boolean;
+  deliveryCountry: string;
+  deliveryCity: string;
+  planFiles: string[];
+  projectNotes: string;
   selectedFlooringProducts: Array<{ colorName: string; patternName: string }>;
   additionalProducts: string[];
 }
 
-export const submitSampleRequest = async (input: SampleRequestInput): Promise<void> => {
+export const submitQuoteRequest = async (input: QuoteRequestInput): Promise<void> => {
   const productInterests = [
     ...input.selectedFlooringProducts.map(
       ({ colorName, patternName }) => `Flooring: ${colorName} — ${patternName}`,
@@ -380,21 +391,35 @@ export const submitSampleRequest = async (input: SampleRequestInput): Promise<vo
   const selections = input.selectedFlooringProducts.map(({ colorName, patternName }) => ({
     ...getSupabaseSelectionIds(colorName, patternName),
   }));
-  const { error } = await getSupabaseClient().rpc('submit_sample_request', {
+  const { error } = await getSupabaseClient().rpc('submit_quote_request', {
     payload: {
       fullName: input.fullName,
       email: input.email,
       phone: input.phone,
       company: input.company ?? '',
+      profession: input.profession,
+      preferredContact: input.preferredContact,
+      projectType: input.projectType,
+      projectTimeline: input.projectTimeline,
+      projectArea: input.area,
+      country: input.country,
       city: input.city,
+      supportRequested: input.support,
+      differentDeliveryAddress: input.differentDeliveryAddress,
+      deliveryCountry: input.deliveryCountry,
+      deliveryCity: input.deliveryCity,
+      planFiles: input.planFiles,
+      selectedProducts: productInterests,
+      projectNotes: input.projectNotes,
       message: [
         `Requested products: ${productInterests.join('; ')}`,
-        input.moreDetails.trim() ? `Additional details: ${input.moreDetails.trim()}` : '',
+        input.projectNotes ? `Additional details: ${input.projectNotes}` : '',
       ].filter(Boolean).join('\n'),
       selections,
     },
   });
   if (error) {
-    throw new Error(`Could not submit sample request: ${error.message}`);
+    const message = error.message.replace(/sample request/gi, 'quote request');
+    throw new Error(`Could not submit quote request: ${message}`);
   }
 };

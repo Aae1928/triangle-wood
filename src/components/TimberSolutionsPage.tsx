@@ -1,23 +1,31 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TechnicalInfoFooter } from './TechnicalInfoFooter';
 import { timberScenes, TimberScene } from '../data/timberContent';
-import { getSupabaseAssetEntries } from '../assets/images';
+import { getRequiredSupabaseAssetUrl, getSupabaseAssetEntries } from '../assets/images';
 import type { SitePage } from './Navbar';
-import walkwaysHero from '../assets/Walkways Hero.jpeg';
-import timberStructuresHero from '../assets/Timber Structures Hero.jpeg';
-import hero01 from '../assets/01 HERO.png';
-import hero02 from '../assets/02 HERO.png';
-import hero03 from '../assets/03 HERO.png';
-import hero04 from '../assets/04 HERO.png';
-import hero05 from '../assets/05 HERO.png';
-import hero06 from '../assets/06 HERO.png';
-import hero07 from '../assets/07 HERO.png';
-import hero08 from '../assets/08 HERO.png';
-import hero09 from '../assets/09 HERO.png';
 import homeButtonImage from '../assets/Footer/Home button.png';
+
+const connectedWalkwaysHero = getRequiredSupabaseAssetUrl(
+  'Timber Solutions/Hero Images/Walkways Hero.webp',
+);
+const connectedTimberStructuresHero = getRequiredSupabaseAssetUrl(
+  'Timber Solutions/Hero Images/Timber Structures Hero.webp',
+);
+const connectedHeroImages = [
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/01 HERO.webp'),
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/02 HERO.webp'),
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/03 HERO.webp'),
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/04 HERO.webp'),
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/05 HERO.webp'),
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/06 HERO.webp'),
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/07 HERO.webp'),
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/08 HERO.webp'),
+  getRequiredSupabaseAssetUrl('Timber Solutions/Hero Images/09 HERO.webp'),
+];
 
 interface TimberSolutionsPageProps {
   initialProductName?: string | null;
+  isCatalogReady: boolean;
   onOpenSpecs: () => void;
   onOpenSustainability: () => void;
   onOpenSampleModal: () => void;
@@ -150,6 +158,12 @@ const ArrowButton: React.FC<{ direction: 'prev' | 'next'; onClick: () => void }>
   </button>
 );
 
+const TIMBER_GALLERY_CYCLE_DURATION = 45_000;
+
+const normaliseCycleTime = (time: number) =>
+  ((time % TIMBER_GALLERY_CYCLE_DURATION) + TIMBER_GALLERY_CYCLE_DURATION) %
+  TIMBER_GALLERY_CYCLE_DURATION;
+
 const TimberProduct: React.FC<{
   item: TimberItem;
   onBack: () => void;
@@ -157,45 +171,200 @@ const TimberProduct: React.FC<{
   onNavigateHome: () => void;
 }> = ({ item, onBack, onQuote, onNavigateHome }) => {
   const { gallery } = item;
+  const [hasHeroLoaded, setHasHeroLoaded] = useState(false);
   const [selected, setSelected] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const galleryTrackRef = useRef<HTMLDivElement>(null);
+  const animationRef = useRef<Animation | null>(null);
+  const cycleTimeRef = useRef(0);
+  const dragStartX = useRef(0);
+  const dragDistance = useRef(0);
+  const dragBaseX = useRef(0);
+  const dragBaseTime = useRef(0);
+  const dragPointerId = useRef<number | null>(null);
+  const didDrag = useRef(false);
+  const resumeTimeout = useRef<number | null>(null);
+  const carouselImages =
+    gallery.length > 1
+      ? [...gallery, ...gallery]
+      : gallery;
 
-  const slide = (direction: 1 | -1) => {
-    setSelected((current) => (current + direction + gallery.length) % gallery.length);
+  const cancelResumeTimeout = () => {
+    if (resumeTimeout.current !== null) {
+      window.clearTimeout(resumeTimeout.current);
+      resumeTimeout.current = null;
+    }
   };
+
+  const createPausedAnimation = (time: number) => {
+    const track = galleryTrackRef.current;
+    if (!track || gallery.length < 2) return null;
+
+    track.style.removeProperty('transform');
+    const animation = track.animate(
+      [{ transform: 'translateX(0%)' }, { transform: 'translateX(-50%)' }],
+      {
+        duration: TIMBER_GALLERY_CYCLE_DURATION,
+        iterations: Infinity,
+        easing: 'linear',
+      },
+    );
+    animation.pause();
+    animation.currentTime = normaliseCycleTime(time);
+    animationRef.current = animation;
+    return animation;
+  };
+
+  const resumeCycleAfterRelease = () => {
+    cancelResumeTimeout();
+
+    resumeTimeout.current = window.setTimeout(() => {
+      resumeTimeout.current = null;
+      if (!animationRef.current) createPausedAnimation(cycleTimeRef.current);
+      animationRef.current?.play();
+    }, 100);
+  };
+
+  const setCyclePosition = (time: number, resumeAfterRelease: boolean) => {
+    const position = normaliseCycleTime(time);
+    cycleTimeRef.current = position;
+
+    const track = galleryTrackRef.current;
+    if (!track || gallery.length < 2) return;
+
+    const animation = animationRef.current ?? createPausedAnimation(position);
+    if (animation) {
+      animation.pause();
+      animation.currentTime = position;
+    }
+    if (resumeAfterRelease) resumeCycleAfterRelease();
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (gallery.length < 2 || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    const track = galleryTrackRef.current;
+    if (!track) return;
+
+    cancelResumeTimeout();
+    const cycleTime = animationRef.current
+      ? normaliseCycleTime(Number(animationRef.current.currentTime ?? cycleTimeRef.current))
+      : cycleTimeRef.current;
+    const currentTransform = getComputedStyle(track).transform;
+    const currentX =
+      currentTransform === 'none' ? 0 : new DOMMatrixReadOnly(currentTransform).m41;
+    animationRef.current?.cancel();
+    animationRef.current = null;
+    cycleTimeRef.current = cycleTime;
+    track.style.transform = `translate3d(${currentX}px, 0, 0)`;
+
+    const captureTarget =
+      event.target instanceof Element ? event.target.closest('button') : null;
+    (captureTarget ?? event.currentTarget).setPointerCapture(event.pointerId);
+    dragPointerId.current = event.pointerId;
+    dragStartX.current = event.clientX;
+    dragDistance.current = 0;
+    dragBaseX.current = currentX;
+    dragBaseTime.current = cycleTime;
+    didDrag.current = false;
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerId.current !== event.pointerId) return;
+    const distance = event.clientX - dragStartX.current;
+    dragDistance.current = distance;
+    if (Math.abs(distance) > 6) didDrag.current = true;
+    if (galleryTrackRef.current) {
+      galleryTrackRef.current.style.transform = `translate3d(${dragBaseX.current + distance}px, 0, 0)`;
+    }
+  };
+
+  const handlePointerRelease = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerId.current !== event.pointerId) return;
+    dragPointerId.current = null;
+    setIsDragging(false);
+
+    const trackWidth = galleryTrackRef.current?.getBoundingClientRect().width ?? 0;
+    const dragTime =
+      trackWidth > 0
+        ? (-dragDistance.current / (trackWidth / 2)) * TIMBER_GALLERY_CYCLE_DURATION
+        : 0;
+    setCyclePosition(dragBaseTime.current + dragTime, false);
+    resumeCycleAfterRelease();
+  };
+
+  const moveGalleryFromControl = (direction: 1 | -1) => {
+    const currentTime = animationRef.current
+      ? Number(animationRef.current.currentTime ?? cycleTimeRef.current)
+      : cycleTimeRef.current;
+    setCyclePosition(
+      currentTime + (direction * TIMBER_GALLERY_CYCLE_DURATION) / gallery.length,
+      true,
+    );
+  };
+
+  useEffect(() => {
+    const track = galleryTrackRef.current;
+
+    if (track && gallery.length > 1) {
+      animationRef.current = track.animate(
+        [{ transform: 'translateX(0%)' }, { transform: 'translateX(-50%)' }],
+        {
+          duration: TIMBER_GALLERY_CYCLE_DURATION,
+          iterations: Infinity,
+          easing: 'linear',
+        },
+      );
+    }
+
+    return () => {
+      if (resumeTimeout.current !== null) window.clearTimeout(resumeTimeout.current);
+      animationRef.current?.cancel();
+      animationRef.current = null;
+    };
+  }, [gallery.length]);
+
   const current = gallery[selected];
   const productName = normalise(item.name);
   const heroSrc = productName.includes('WALKWAY')
-    ? walkwaysHero
+    ? connectedWalkwaysHero
     : productName.includes('TIMBERSTRUCTURES')
-      ? timberStructuresHero
+      ? connectedTimberStructuresHero
       : item.hero ?? item.cover;
 
   return (
     <>
-      <div className="h-[100svh] w-full bg-black">
+      <div className="h-[100svh] w-full bg-[#f1f1ef]">
         <img
           src={heroSrc}
           alt={`${item.name} hero`}
-          className="h-full w-full object-cover md:object-contain"
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
+          onLoad={() => setHasHeroLoaded(true)}
+          onError={() => setHasHeroLoaded(true)}
+          className="h-full w-full object-cover"
         />
       </div>
 
       <section className="mx-auto grid w-full max-w-7xl gap-6 px-6 py-10 sm:px-10 md:grid-cols-2 md:gap-12 md:px-14">
         <div>
-          <h1 className="text-xl font-medium text-[#171717] sm:text-2xl">
+          <h1 className="font-display-brand text-xl font-semibold text-[#171717] sm:text-2xl">
             {item.heroScene?.title ?? item.name}
           </h1>
-          <p className="italic text-[#4b5563]">{item.heroScene?.heroText ?? item.name}</p>
+          <p className="font-display-brand font-light italic text-[#4b5563]">
+            {item.heroScene?.heroText ?? item.name}
+          </p>
         </div>
         <div className="text-xs leading-relaxed text-[#171717]">
-          <h2 className="mb-1 font-semibold uppercase">Material Description</h2>
-          <p className={item.heroScene ? '' : 'text-[#9ca3af]'}>
+          <h2 className="font-display-brand mb-1 font-semibold uppercase">Material Description</h2>
+          <p className={`font-display-brand font-light ${item.heroScene ? '' : 'text-[#9ca3af]'}`}>
             {item.heroScene?.description ?? 'Description coming soon.'}
           </p>
           <button
             type="button"
             onClick={onQuote}
-            className="mt-3 w-full bg-[#ba8c62] px-6 py-3 text-[18px] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:py-4 sm:text-[20px]"
+            className="mt-3 w-full bg-[#ba8c62] px-6 py-3 text-[clamp(18px,0.9rem,1.8rem)] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:py-4 sm:text-[clamp(20px,1rem,2rem)]"
           >
             Request a Quote
           </button>
@@ -206,43 +375,62 @@ const TimberProduct: React.FC<{
         <>
           <section className="relative" aria-label={`${item.name} gallery`}>
             <div
-              className="overflow-hidden"
+              className="touch-pan-y overflow-hidden"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerRelease}
+              onPointerCancel={handlePointerRelease}
+              onDragStart={(event) => event.preventDefault()}
             >
-              <div className="flex w-max animate-timber-gallery-marquee motion-reduce:animate-none">
-                {[...gallery, ...gallery].map((image, index) => {
+              <div
+                ref={galleryTrackRef}
+                className={`flex w-max select-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+              >
+                {carouselImages.map((image, index) => {
+                  const isDuplicate = gallery.length > 1 && index >= gallery.length;
                   const galleryIndex = index % gallery.length;
-                  const isDuplicate = index >= gallery.length;
                   return (
-                <button
-                  type="button"
-                  key={`${image.src}-${index}`}
-                  onClick={() => setSelected(galleryIndex)}
-                  aria-label={`Show image ${galleryIndex + 1}`}
-                  aria-pressed={!isDuplicate && galleryIndex === selected}
-                  aria-hidden={isDuplicate}
-                  tabIndex={isDuplicate ? -1 : 0}
-                  className="aspect-[4/3] w-[50vw] flex-none overflow-hidden sm:w-[25vw]"
-                >
-                  <img
-                    src={image.src}
-                    alt=""
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-opacity hover:opacity-70"
-                  />
-                </button>
+                    <button
+                      type="button"
+                      key={`${image.src}-${index}`}
+                      onClick={(event) => {
+                        if (didDrag.current) {
+                          event.preventDefault();
+                          didDrag.current = false;
+                          return;
+                        }
+                        setSelected(galleryIndex);
+                      }}
+                      aria-label={`Show image ${galleryIndex + 1}`}
+                      aria-pressed={galleryIndex === selected}
+                      aria-hidden={isDuplicate}
+                      tabIndex={isDuplicate ? -1 : 0}
+                      draggable={false}
+                      className="aspect-[4/3] w-[50vw] flex-none overflow-hidden bg-[#f1f1ef] sm:w-[25vw]"
+                    >
+                      <img
+                        src={hasHeroLoaded ? image.src : undefined}
+                        alt=""
+                        loading="eager"
+                        fetchPriority="auto"
+                        decoding="async"
+                        draggable={false}
+                        className="h-full w-full object-cover transition-opacity hover:opacity-70"
+                      />
+                    </button>
                   );
                 })}
               </div>
             </div>
-            {gallery.length > 2 && (
+            {gallery.length > 1 && (
               <>
-                <ArrowButton direction="prev" onClick={() => slide(-1)} />
-                <ArrowButton direction="next" onClick={() => slide(1)} />
+                <ArrowButton direction="prev" onClick={() => moveGalleryFromControl(-1)} />
+                <ArrowButton direction="next" onClick={() => moveGalleryFromControl(1)} />
               </>
             )}
           </section>
 
-          <section className="grid h-[100svh] min-h-[100svh] w-full content-center gap-8 px-6 py-10 sm:px-10 md:grid-cols-[2fr_1fr] md:items-center md:px-14">
+          <section className="grid min-h-[100svh] w-full content-center gap-8 px-6 py-10 sm:px-10 md:grid-cols-[2fr_1fr] md:items-center md:px-14">
             <div className="min-w-0">
               <img
                 src={current.src}
@@ -250,24 +438,24 @@ const TimberProduct: React.FC<{
                 className="max-h-[65svh] w-full object-contain"
               />
               <div className="px-6 pt-4 sm:px-10">
-                <p className="text-xl font-medium text-[#171717] sm:text-2xl">
+                <p className="font-display-brand text-xl font-semibold text-[#171717] sm:text-2xl">
                   {current.scene?.title ?? item.name}
                 </p>
-                <p className="italic text-[#4b5563]">
+                <p className="font-display-brand font-light italic text-[#4b5563]">
                   {[current.caption, current.scene?.heroText].filter(Boolean).join(' — ') ||
                     item.name}
                 </p>
               </div>
             </div>
             <div className="min-w-0 text-xs leading-relaxed text-[#171717]">
-              <h2 className="mb-2 text-base font-medium uppercase">Material Description</h2>
-              <p className={`text-[17px] font-light ${current.scene ? '' : 'text-[#9ca3af]'}`}>
+              <h2 className="font-display-brand mb-2 text-[clamp(21px,1.05rem,2.1rem)] font-semibold uppercase">Material Description</h2>
+              <p className={`font-display-brand text-base font-light sm:text-[clamp(22px,1.1rem,2.2rem)] ${current.scene ? '' : 'text-[#9ca3af]'}`}>
                 {current.scene?.description ?? 'Description coming soon.'}
               </p>
               <button
                 type="button"
                 onClick={onQuote}
-                className="mt-4 w-full bg-[#ba8c62] px-6 py-3 text-[18px] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:py-4 sm:text-[20px]"
+                className="mt-4 w-full bg-[#ba8c62] px-6 py-3 text-[clamp(18px,0.9rem,1.8rem)] font-light uppercase tracking-[0.2em] text-white transition-colors hover:bg-[#a97d55] sm:py-4 sm:text-[clamp(20px,1rem,2rem)]"
               >
                 REQUEST A QUOTE
               </button>
@@ -275,7 +463,7 @@ const TimberProduct: React.FC<{
                 <button
                   type="button"
                   onClick={onBack}
-                  className="py-2 text-xs uppercase tracking-[0.18em] text-[#8b7252] transition-colors hover:text-[#171717]"
+                  className="max-w-full whitespace-normal px-3 py-2 text-center text-[clamp(16px,1.8vw,1.3rem)] uppercase tracking-[0.08em] text-[#8b7252] transition-colors hover:text-[#171717] sm:tracking-[0.12em] md:tracking-[0.15em] lg:tracking-[0.18em]"
                 >
                   ← Back to Timber Solutions
                 </button>
@@ -298,41 +486,69 @@ const TimberProduct: React.FC<{
 
 export const TimberSolutionsPage: React.FC<TimberSolutionsPageProps> = ({
   initialProductName = null,
+  isCatalogReady,
   onOpenSpecs,
   onOpenSustainability,
   onOpenSampleModal,
   onOpenArchitectPortal,
   onNavigate,
 }) => {
-  const [selectedName, setSelectedName] = useState<string | null>(initialProductName);
+  const [selectedName, setSelectedName] = useState<string | null>(() =>
+    initialProductName ?? new URLSearchParams(window.location.search).get('product'),
+  );
   const items = createTimberItems();
-  const heroOptions = [
-    hero01,
-    hero02,
-    hero03,
-    hero04,
-    hero05,
-    hero06,
-    hero07,
-    hero08,
-    hero09,
-  ];
+  const heroOptions = connectedHeroImages;
   const [overviewHeroIndex, setOverviewHeroIndex] = useState(() => {
     if (!heroOptions.length) return 0;
     return Math.floor(Math.random() * heroOptions.length);
   });
   useEffect(() => {
-    if (heroOptions.length < 2) return;
+    if (selectedName || heroOptions.length < 2) return;
     const timer = window.setInterval(() => {
-      setOverviewHeroIndex((index) => (index + 1) % heroOptions.length);
+      setOverviewHeroIndex((index) => index + 1);
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [heroOptions.length]);
+  }, [heroOptions.length, selectedName]);
+  useEffect(() => {
+    if (
+      overviewHeroIndex === heroOptions.length &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setOverviewHeroIndex(0);
+    }
+  }, [heroOptions.length, overviewHeroIndex]);
+  const handleOverviewHeroTransitionEnd = (
+    event: React.TransitionEvent<HTMLDivElement>,
+  ) => {
+    if (
+      event.target !== event.currentTarget ||
+      event.propertyName !== 'transform' ||
+      overviewHeroIndex !== heroOptions.length
+    ) {
+      return;
+    }
+
+    const track = event.currentTarget;
+    track.style.transition = 'none';
+    setOverviewHeroIndex(0);
+    window.requestAnimationFrame(() => track.style.removeProperty('transition'));
+  };
   const overviewHero = heroOptions[overviewHeroIndex] ?? '';
   const selected = [...items.Outdoor, ...items.Indoor].find((item) => item.name === selectedName);
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (selectedName) {
+      url.searchParams.set('product', selectedName);
+    } else {
+      url.searchParams.delete('product');
+    }
+    window.history.replaceState(window.history.state, '', url);
+  }, [selectedName]);
+
   const select = (name: string | null) => {
     setSelectedName(name);
+    if (name && overviewHeroIndex >= heroOptions.length) setOverviewHeroIndex(0);
     window.scrollTo({ top: 0 });
   };
 
@@ -346,20 +562,42 @@ export const TimberSolutionsPage: React.FC<TimberSolutionsPageProps> = ({
           onQuote={onOpenSampleModal}
           onNavigateHome={() => onNavigate('home')}
         />
+      ) : selectedName && !isCatalogReady ? (
+        <div aria-hidden="true" className="h-[100svh] w-full bg-[#f1f1ef]" />
       ) : (
         <>
-          <div className="h-[100svh] w-full overflow-hidden bg-black">
+          <div className="relative h-[100svh] w-full overflow-hidden bg-[#f1f1ef]">
             <div
-              className="flex h-full transition-transform duration-700 ease-in-out motion-reduce:transition-none"
+              className="flex h-full transition-transform duration-[2000ms] ease-in-out motion-reduce:transition-none"
               style={{ transform: `translateX(-${overviewHeroIndex * 100}%)` }}
+              onTransitionEnd={handleOverviewHeroTransitionEnd}
             >
-              {heroOptions.map((src, index) => (
+              {[...heroOptions, ...heroOptions.slice(0, 1)].map((src, index) => (
                 <img
-                  key={src}
+                  key={`${src}-${index}`}
                   src={src}
                   alt={index === overviewHeroIndex ? 'Timber Solutions' : ''}
                   aria-hidden={index !== overviewHeroIndex}
-                  className="h-full w-full flex-none object-cover md:object-contain"
+                  loading={index === overviewHeroIndex ? 'eager' : 'lazy'}
+                  fetchPriority={index === overviewHeroIndex ? 'high' : 'low'}
+                  decoding="async"
+                  className="h-full w-full flex-none object-cover"
+                />
+              ))}
+            </div>
+            <div
+              className="absolute inset-x-0 bottom-6 z-10 flex justify-center gap-2"
+              aria-label="Timber Solutions image slideshow"
+            >
+              {heroOptions.map((_, index) => (
+                <span
+                  key={index}
+                  aria-label={`Image ${index + 1} of ${heroOptions.length}`}
+                  className={`h-1 rounded-full transition-all duration-500 ${
+                    overviewHeroIndex % heroOptions.length === index
+                      ? 'w-8 bg-white'
+                      : 'w-2 bg-white/55'
+                  }`}
                 />
               ))}
             </div>

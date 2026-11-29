@@ -58,7 +58,7 @@ export const TheBoardDiagram: React.FC<TheBoardDiagramProps> = ({
         {/* Left: 3D Exploded Plank Diagram */}
         <div className="lg:col-span-8 relative bg-gradient-to-b from-[#131418] to-[#0D0E12] rounded-2xl p-6 md:p-10 border border-white/5 overflow-hidden">
           {/* Subtle grid background */}
-          <div className="absolute inset-0 bg-[radial-gradient(#ffffff08_1px,transparent_1px)] [background-size:20px_20px] pointer-events-none" />
+          <div className="absolute inset-0 bg-[radial-gradient(#ffffff08_1px,transparent_1px)] [background-size:max(20px,1rem)] pointer-events-none" />
 
           {/* Isometric Wood Board Graphic */}
           <div className="relative aspect-[16/9] max-h-[23.75rem] w-full flex items-center justify-center my-4">
@@ -88,7 +88,7 @@ export const TheBoardDiagram: React.FC<TheBoardDiagramProps> = ({
               </defs>
 
               {/* Floor Shadow */}
-              <ellipse cx="350" cy="310" rx="270" ry="40" fill="#000000" fillOpacity="0.65" filter="blur(16px)" />
+              <ellipse cx="350" cy="310" rx="270" ry="40" fill="#000000" fillOpacity="0.65" filter="blur(0.8rem)" />
 
               {/* Bottom Layer - Acoustic Backing */}
               <g className={`transition-transform duration-500 ${activeLayer === 'profile' ? '-translate-y-1' : ''}`}>
